@@ -1,0 +1,21 @@
+export function json(data,status=200){
+ return new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store, no-cache, must-revalidate, private','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
+}
+export function normalizeCode(v){return String(v||'').trim().toLowerCase().replace(/[^a-z0-9ąčęėįšųūž]/g,'');}
+export function pick(cols,candidates){return candidates.find(x=>cols.includes(x));}
+export async function schema(env){
+ const cols=(await env.DB.prepare('PRAGMA table_info(users)').all()).results||[];
+ const names=cols.map(x=>x.name);
+ const code=pick(names,['code','user_code','login_code']);
+ const name=pick(names,['name','username','display_name']);
+ const balance=pick(names,['balance','sum','amount']);
+ if(!code||!name||!balance)throw new Error('Unrecognized users table schema');
+ return {code,name,balance};
+}
+export async function ensureTables(env){
+ await env.DB.prepare('CREATE TABLE IF NOT EXISTS game_scores (code TEXT PRIMARY KEY, highscore INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)').run();
+ await env.DB.prepare('CREATE TABLE IF NOT EXISTS achievements (code TEXT NOT NULL, achievement_key TEXT NOT NULL, earned_at TEXT NOT NULL, PRIMARY KEY(code, achievement_key))').run();
+}
+export async function award(env,code,key){
+ await env.DB.prepare('INSERT OR IGNORE INTO achievements(code,achievement_key,earned_at) VALUES(?,?,?)').bind(code,key,new Date().toISOString()).run();
+}
